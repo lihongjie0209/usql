@@ -11,6 +11,10 @@ on:
         description: Prior run of this release whose Linux and Windows artifacts can be reused
         required: false
         default: ''
+      reuse_macos_run_id:
+        description: Prior run of this release whose macOS artifacts can be reused
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -97,6 +101,7 @@ jobs:
           if-no-files-found: error
 
   macos:
+    if: inputs.reuse_macos_run_id == ''
     name: macOS ${{ matrix.arch }}
     needs: source
     runs-on: ${{ matrix.runner }}
@@ -149,11 +154,14 @@ jobs:
   universal:
     name: macOS Universal
     needs: [source, macos]
+    if: always() && needs.source.result == 'success' && (needs.macos.result == 'success' || needs.macos.result == 'skipped')
     runs-on: macos-15
     steps:
       - uses: actions/download-artifact@v8
         with:
           pattern: kingbase-darwin-*
+          run-id: ${{ inputs.reuse_macos_run_id || github.run_id }}
+          github-token: ${{ github.token }}
           path: dist
       - name: Join the native binaries
         env:
@@ -164,7 +172,7 @@ jobs:
           tar -xjf "$(find dist/kingbase-darwin-amd64 -name '*.tar.bz2')" -C amd64
           tar -xjf "$(find dist/kingbase-darwin-arm64 -name '*.tar.bz2')" -C arm64
           lipo -create amd64/usql arm64/usql -output universal/usql
-          lipo -verify_arch x86_64 arm64 universal/usql
+          lipo universal/usql -verify_arch x86_64 arm64
           universal/usql --version
           cp amd64/LICENSE amd64/usql.1 amd64/usql-commands.1 amd64/usqlrc.5 universal/
           tar -cjf "usql-${RELEASE_TAG#v}-darwin-universal.tar.bz2" -C universal usql LICENSE usql.1 usql-commands.1 usqlrc.5
@@ -218,7 +226,7 @@ jobs:
     name: Complete the release assets
     if: >-
       always() && needs.source.result == 'success' &&
-      needs.macos.result == 'success' && needs.universal.result == 'success' &&
+      (needs.macos.result == 'success' || needs.macos.result == 'skipped') && needs.universal.result == 'success' &&
       (needs.linux.result == 'success' || needs.linux.result == 'skipped') &&
       (needs.windows.result == 'success' || needs.windows.result == 'skipped')
     needs: [source, linux, macos, universal, windows]
@@ -236,6 +244,13 @@ jobs:
           pattern: kingbase-*
           path: dist/prior
           run-id: ${{ inputs.reuse_run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        if: inputs.reuse_macos_run_id != ''
+        with:
+          pattern: kingbase-darwin-*
+          path: dist/macos-prior
+          run-id: ${{ inputs.reuse_macos_run_id }}
           github-token: ${{ github.token }}
       - name: Upload new assets and rebuild checksums
         env:
