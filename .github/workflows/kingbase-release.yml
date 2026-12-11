@@ -155,7 +155,7 @@ jobs:
     name: macOS Universal
     needs: [source, macos]
     if: always() && needs.source.result == 'success' && (needs.macos.result == 'success' || needs.macos.result == 'skipped')
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/download-artifact@v8
         with:
