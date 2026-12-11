@@ -576,6 +576,7 @@ var knownCrossFailures = map[string]string{}
 // values. SQLite has no NaN and no infinity, and dbmeta refuses such a row.
 var crossExclude = map[string][]string{
 	"postgres to sqlite3": {"app.floats"},
+	"kingbase to sqlite3": {"app.floats"},
 }
 
 // dumpTool is the dump tool of a product, and its client.

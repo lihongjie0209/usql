@@ -35,6 +35,7 @@ func KnownBuildTags() map[string]string {
 		"impala":        "impala",        // github.com/xo/dbimp/hive
 		"influxdb":      "influxdb",      // github.com/xo/dbimp/influxdb
 		"influxql":      "influxql",      // github.com/xo/dbimp/influxdb
+		"kingbase":      "kingbase",      // kingbase.com/gokb
 		"libpq":         "pq",            // github.com/lib/pq
 		"libsql":        "libsql",        // github.com/xo/dbimp/libsql
 		"maxcompute":    "maxcompute",    // github.com/xo/dbimp/maxcompute

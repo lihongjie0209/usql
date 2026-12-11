@@ -56,6 +56,7 @@ require (
 	github.com/ydb-platform/ydb-go-sdk/v3 v3.159.1
 	github.com/yookoala/realpath v1.0.0
 	golang.org/x/text v0.45.0
+	kingbase.com/gokb v0.0.0
 	modernc.org/sqlite v1.64.0
 )
 
@@ -176,3 +177,9 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.13.1 // indirect
 )
+
+replace kingbase.com/gokb => github.com/lihongjie0209/kbsync/third_party/kingbase.com/gokb v0.0.0-20260915025244-97b55683bc24
+
+replace github.com/xo/dburl => github.com/lihongjie0209/dburl v0.60.1-0.20261211075928-215d4a1b9f2b
+
+replace github.com/xo/dbmeta => github.com/lihongjie0209/dbmeta v0.54.2-0.20261211080723-ba916fc84b6e

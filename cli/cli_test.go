@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/xo/usql/drivers"
 )
 
 // memTerminal is a terminal in memory, as a page in a browser gives one. The
@@ -47,6 +49,13 @@ func (t *memTerminal) String() string {
 // interactive there: it draws its prompt, runs what is typed, writes the
 // result to the terminal, and ends at \q with the status 0.
 func TestMainOnATerminalOfTheCaller(t *testing.T) {
+	u, err := drivers.ParseURL("sq::memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !drivers.Registered(u.SchemeName) {
+		t.Skipf("the terminal test needs the %s driver", u.SchemeName)
+	}
 	keys, typed := io.Pipe()
 	term := &memTerminal{keys: keys}
 	var stderr bytes.Buffer

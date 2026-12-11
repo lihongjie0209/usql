@@ -353,6 +353,7 @@ associated database, scheme / build tag, and scheme aliases:
 | Google Spanner       | `spanner`       | `sp`                                             | [github.com/xo/dbimp/spanner][d-spanner] <sup>[¶][f-hosted]</sup>                                    |
 | InfluxDB             | `influxdb`      | `in`, `influx`                                   | [github.com/xo/dbimp/influxdb][d-influxdb]                                                           |
 | InfluxDB InfluxQL    | `influxql`      | `iq`                                             | [github.com/xo/dbimp/influxdb][d-influxql]                                                           |
+| KingbaseES           | `kingbase`      | `ki`                                             | [kingbase.com/gokb][d-kingbase]                                                                      |
 | libSQL               | `libsql`        | `ls`, `turso`                                    | [github.com/xo/dbimp/libsql][d-libsql]                                                               |
 | ModernC SQLite3      | `moderncsqlite` | `mq`, `modernsqlite`                             | [modernc.org/sqlite][d-moderncsqlite] <sup>[§][f-embedded]</sup>                                     |
 | Neo4j                | `neo4j`         | `nj`, `neo`, `n4j`                               | [github.com/xo/dbimp/neo4j][d-neo4j]                                                                 |
@@ -402,6 +403,7 @@ associated database, scheme / build tag, and scheme aliases:
 [d-impala]: https://github.com/xo/dbimp
 [d-influxdb]: https://github.com/xo/dbimp
 [d-influxql]: https://github.com/xo/dbimp
+[d-kingbase]: https://www.kingbase.com.cn/download.html
 [d-libpq]: https://github.com/lib/pq
 [d-libsql]: https://github.com/xo/dbimp
 [d-maxcompute]: https://github.com/xo/dbimp
