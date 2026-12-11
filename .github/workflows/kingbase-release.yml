@@ -1,0 +1,254 @@
+name: Complete Kingbase Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag to complete
+        required: true
+        default: v0.21.6-kingbase.1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kingbase-release-${{ inputs.release_tag }}
+  cancel-in-progress: false
+
+env:
+  GO_VERSION: '1.27.4'
+
+jobs:
+  source:
+    name: Resolve release source
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+      tag: ${{ steps.source.outputs.tag }}
+    steps:
+      - name: Resolve the published tag
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
+          test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = false
+          commit=$(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
+  linux:
+    name: Linux ${{ matrix.arch }}
+    needs: source
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+            packages: ''
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            packages: ''
+          - arch: arm
+            runner: ubuntu-latest
+            packages: qemu-user gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libstdc++6-armhf-cross libc6-dev-armhf-cross
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Install compilers
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y build-essential file ${{ matrix.packages }}
+      - name: Build and verify
+        env:
+          RELEASE_TAG: ${{ needs.source.outputs.tag }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          ./build.sh -v "$RELEASE_TAG" -a "$ARCH"
+          dir="build/linux/$ARCH/${RELEASE_TAG#v}"
+          go version -m "$dir/usql" > "$dir/BUILDINFO-linux-$ARCH.txt"
+          grep -F 'kingbase.com/gokb' "$dir/BUILDINFO-linux-$ARCH.txt"
+          if [ "$ARCH" != arm ]; then
+            ./build.sh -v "$RELEASE_TAG" -a "$ARCH" -s
+            go version -m "$dir/usql_static" > "$dir/BUILDINFO-linux-$ARCH-static.txt"
+            grep -F 'kingbase.com/gokb' "$dir/BUILDINFO-linux-$ARCH-static.txt"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kingbase-linux-${{ matrix.arch }}
+          path: |
+            build/linux/**/*.tar.bz2
+            build/linux/**/BUILDINFO-*.txt
+          if-no-files-found: error
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    needs: source
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: macos-15-intel
+          - arch: arm64
+            runner: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Install archive tools
+        run: brew install --quiet coreutils gnu-tar
+      - name: Build and verify
+        env:
+          RELEASE_TAG: ${{ needs.source.outputs.tag }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          ./build.sh -v "$RELEASE_TAG" -a "$ARCH"
+          dir="build/darwin/$ARCH/${RELEASE_TAG#v}"
+          go version -m "$dir/usql" > "$dir/BUILDINFO-darwin-$ARCH.txt"
+          grep -F 'kingbase.com/gokb' "$dir/BUILDINFO-darwin-$ARCH.txt"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kingbase-darwin-${{ matrix.arch }}
+          path: |
+            build/darwin/**/*.tar.bz2
+            build/darwin/**/BUILDINFO-*.txt
+          if-no-files-found: error
+
+  universal:
+    name: macOS Universal
+    needs: [source, macos]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: kingbase-darwin-*
+          path: dist
+      - name: Join the native binaries
+        env:
+          RELEASE_TAG: ${{ needs.source.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p amd64 arm64 universal
+          tar -xjf "$(find dist/kingbase-darwin-amd64 -name '*.tar.bz2')" -C amd64
+          tar -xjf "$(find dist/kingbase-darwin-arm64 -name '*.tar.bz2')" -C arm64
+          lipo -create amd64/usql arm64/usql -output universal/usql
+          lipo -verify_arch x86_64 arm64 universal/usql
+          universal/usql --version
+          cp amd64/LICENSE amd64/usql.1 amd64/usql-commands.1 amd64/usqlrc.5 universal/
+          tar -cjf "usql-${RELEASE_TAG#v}-darwin-universal.tar.bz2" -C universal usql LICENSE usql.1 usql-commands.1 usqlrc.5
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kingbase-darwin-universal
+          path: usql-*-darwin-universal.tar.bz2
+          if-no-files-found: error
+
+  windows:
+    name: Windows amd64
+    needs: source
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Install GCC 14.2 UCRT
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/brechtsanders/winlibs_mingw/releases/download/14.2.0posix-12.0.0-ucrt-r3/winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64ucrt-12.0.0-r3.zip'
+          $archive = Join-Path $env:RUNNER_TEMP 'winlibs.zip'
+          Invoke-WebRequest $url -OutFile $archive
+          Expand-Archive $archive -DestinationPath (Join-Path $env:RUNNER_TEMP 'winlibs')
+          (Join-Path $env:RUNNER_TEMP 'winlibs\mingw64\bin') | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+          choco install zip --yes --no-progress
+      - name: Build and verify
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.source.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gcc --version
+          ./build.sh -v "$RELEASE_TAG"
+          dir="build/windows/amd64/${RELEASE_TAG#v}"
+          go version -m "$dir/usql.exe" > "$dir/BUILDINFO-windows-amd64.txt"
+          grep -F 'kingbase.com/gokb' "$dir/BUILDINFO-windows-amd64.txt"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kingbase-windows-amd64
+          path: |
+            build/windows/**/*.zip
+            build/windows/**/BUILDINFO-*.txt
+          if-no-files-found: error
+
+  publish:
+    name: Complete the release assets
+    needs: [source, linux, macos, universal, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: kingbase-*
+          path: dist
+      - name: Upload new assets and rebuild checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.source.outputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import subprocess
+
+          tag = os.environ['RELEASE_TAG']
+          def release():
+              return json.loads(subprocess.check_output(['gh', 'release', 'view', tag, '--json', 'assets']))
+
+          existing = {a['name'] for a in release()['assets']}
+          for path in sorted(pathlib.Path('dist').rglob('*')):
+              if not path.is_file() or path.name in existing:
+                  continue
+              subprocess.run(['gh', 'release', 'upload', tag, str(path)], check=True)
+              existing.add(path.name)
+
+          assets = release()['assets']
+          version = tag.removeprefix('v')
+          required = {
+              f'usql-{version}-linux-{arch}.tar.bz2' for arch in ('amd64', 'arm64', 'arm')
+          } | {
+              f'usql_static-{version}-linux-{arch}.tar.bz2' for arch in ('amd64', 'arm64')
+          } | {
+              f'usql-{version}-darwin-{arch}.tar.bz2' for arch in ('amd64', 'arm64', 'universal')
+          } | {f'usql-{version}-windows-amd64.zip'}
+          assert required <= {a['name'] for a in assets}, 'release packages are missing'
+          lines = []
+          for asset in sorted(assets, key=lambda a: a['name']):
+              if asset['name'] == 'SHA256SUMS':
+                  continue
+              digest = asset.get('digest', '')
+              assert digest.startswith('sha256:'), asset['name']
+              lines.append(digest.removeprefix('sha256:') + '  ' + asset['name'] + '\n')
+          pathlib.Path('SHA256SUMS').write_text(''.join(lines))
+          subprocess.run(['gh', 'release', 'upload', tag, 'SHA256SUMS', '--clobber'], check=True)
+          PY
