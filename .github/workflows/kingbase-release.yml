@@ -7,6 +7,10 @@ on:
         description: Existing release tag to complete
         required: true
         default: v0.21.6-kingbase.1
+      reuse_run_id:
+        description: Prior run of this release whose Linux and Windows artifacts can be reused
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -42,6 +46,7 @@ jobs:
 
   linux:
     name: Linux ${{ matrix.arch }}
+    if: inputs.reuse_run_id == ''
     needs: source
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -102,7 +107,7 @@ jobs:
           - arch: amd64
             runner: macos-15-intel
           - arch: arm64
-            runner: macos-latest
+            runner: macos-15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -111,6 +116,9 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
       - name: Install archive tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
         run: brew install --quiet coreutils gnu-tar
       - name: Build and verify
         env:
@@ -133,7 +141,7 @@ jobs:
   universal:
     name: macOS Universal
     needs: [source, macos]
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -160,6 +168,7 @@ jobs:
 
   windows:
     name: Windows amd64
+    if: inputs.reuse_run_id == ''
     needs: source
     runs-on: windows-latest
     steps:
@@ -199,6 +208,11 @@ jobs:
 
   publish:
     name: Complete the release assets
+    if: >-
+      always() && needs.source.result == 'success' &&
+      needs.macos.result == 'success' && needs.universal.result == 'success' &&
+      (needs.linux.result == 'success' || needs.linux.result == 'skipped') &&
+      (needs.windows.result == 'success' || needs.windows.result == 'skipped')
     needs: [source, linux, macos, universal, windows]
     runs-on: ubuntu-latest
     permissions:
@@ -207,7 +221,14 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           pattern: kingbase-*
-          path: dist
+          path: dist/current
+      - uses: actions/download-artifact@v8
+        if: inputs.reuse_run_id != ''
+        with:
+          pattern: kingbase-*
+          path: dist/prior
+          run-id: ${{ inputs.reuse_run_id }}
+          github-token: ${{ github.token }}
       - name: Upload new assets and rebuild checksums
         env:
           GH_TOKEN: ${{ github.token }}
