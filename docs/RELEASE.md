@@ -782,7 +782,7 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
 - A column is aligned by its database type, as psql aligns it (dbmeta
   v0.18.0, its D245). Numbers, money and numeric identifiers such as oid go
   to the right, and every other type goes to the left. A money column now
-  goes to the right in PostgreSQL. dbmeta records the types of 35 dialects.
+  goes to the right in PostgreSQL. dbmeta records the types of 36 dialects.
   For a type that dbmeta does not record, usql aligns the column by its
   values, as before. ArangoDB, Athena, Cosmos, Databricks, InfluxQL,
   MaxCompute, Neo4j, Redshift, Snowflake, Spanner, SurrealDB and Tablestore
@@ -1815,3 +1815,22 @@ left, as in psql. This was checked on PostgreSQL 18, Oracle and SQLite on
 - macOS, Windows and Linux
 - the release archives, the Homebrew formula, the AUR packages, the apt
   and RPM repositories and the Docker image
+
+## KingbaseES native driver
+
+KingbaseES connections use the official gokb driver. Use a kingbase:// URL.
+The native driver reads tables, columns, indexes, constraints, routines,
+roles and privileges through the dbmeta Kingbase model. The supplied V8 image
+is the tested baseline, in PostgreSQL SQL mode with case sensitive names.
+V9 and Oracle SQL mode are not tested.
+
+The integration tests cover the describe commands, copying rows to and from
+SQLite and typed values through the native driver. Raw COPY FROM STDIN is not
+available through gokb. Use the client command `\copy` for a table instead.
+The driver exposes no describe-only API, so `\gdesc` is not available.
+
+The dump tests also restore a native dump, restore schema and data separately,
+and copy a dump to and from SQLite and DuckDB. The V8 image has no citext
+extension, so
+the fixture uses a text domain. Kingbase creates its audit event triggers in
+every database. A dump omits those built in triggers.

@@ -417,6 +417,14 @@ var copyValues = map[string]struct {
 		read:       "SELECT id, CAST(v AS TEXT) FROM %s ORDER BY id",
 		want:       "1|6f9619ff-8b86-d011-b42d-00c04fc964ff\n2|<nil>\n",
 	},
+	"kingbase": {
+		typ:        "UUID",
+		sqliteType: "UUID",
+		insert:     "(1, '6f9619ff-8b86-d011-b42d-00c04fc964ff'), (2, NULL)",
+		read:       "SELECT id, CAST(v AS TEXT) FROM %s ORDER BY id",
+		want:       "1|6f9619ff-8b86-d011-b42d-00c04fc964ff\n2|<nil>\n",
+	},
+
 	"sqlserver": {
 		typ:        "UNIQUEIDENTIFIER",
 		sqliteType: "UUID",
