@@ -23,6 +23,7 @@ func KnownBuildTags() map[string]string {
 		"csvq":          "csvq",          // github.com/mithrandie/csvq-driver
 		"databend":      "databend",      // github.com/xo/dbimp/databend
 		"databricks":    "databricks",    // github.com/xo/dbimp/databricks
+		"dm":            "dm",            // dm
 		"drill":         "drill",         // github.com/xo/dbimp/drill
 		"druid":         "druid",         // github.com/xo/dbimp/druid
 		"duckdb":        "duckdb",        // github.com/duckdb/duckdb-go/v2

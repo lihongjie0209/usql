@@ -782,7 +782,7 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
 - A column is aligned by its database type, as psql aligns it (dbmeta
   v0.18.0, its D245). Numbers, money and numeric identifiers such as oid go
   to the right, and every other type goes to the left. A money column now
-  goes to the right in PostgreSQL. dbmeta records the types of 36 dialects.
+  goes to the right in PostgreSQL. dbmeta records the types of 37 dialects.
   For a type that dbmeta does not record, usql aligns the column by its
   values, as before. ArangoDB, Athena, Cosmos, Databricks, InfluxQL,
   MaxCompute, Neo4j, Redshift, Snowflake, Spanner, SurrealDB and Tablestore

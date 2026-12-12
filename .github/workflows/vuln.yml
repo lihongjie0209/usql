@@ -23,6 +23,7 @@ env:
   GO_VERSION: stable
 jobs:
   govulncheck:
+    if: github.repository == 'xo/usql'
     name: govulncheck
     runs-on: ubuntu-latest
     steps:

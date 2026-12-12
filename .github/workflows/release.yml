@@ -13,6 +13,7 @@ env:
 
 jobs:
   build_for_linux:
+    if: github.repository == 'xo/usql'
     name: Build for Linux (${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -66,6 +67,7 @@ jobs:
           if-no-files-found: error
 
   build_for_macos:
+    if: github.repository == 'xo/usql'
     name: Build for macOS (${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -114,6 +116,7 @@ jobs:
           if-no-files-found: error
 
   build_for_macos_universal:
+    if: github.repository == 'xo/usql'
     name: Build for macOS (universal)
     needs:
       - build_for_macos
@@ -177,6 +180,7 @@ jobs:
           if-no-files-found: error
 
   build_for_windows:
+    if: github.repository == 'xo/usql'
     name: Build for Windows
     runs-on: windows-latest
     steps:
@@ -291,6 +295,7 @@ jobs:
           if-no-files-found: error
 
   draft_release:
+    if: github.repository == 'xo/usql'
     name: Draft Release
     needs:
       - build_for_linux

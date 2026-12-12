@@ -1,0 +1,159 @@
+name: Native database CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Commit or tag to validate
+        type: string
+        required: false
+  workflow_call:
+    inputs:
+      source_ref:
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+
+env:
+  GO_VERSION: '1.27.4'
+  DBMETA_REF: v0.54.2-native.1
+
+jobs:
+  quality:
+    name: Build, test and lint native drivers
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GOGC: '50'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+      - uses: actions/checkout@v7
+        with:
+          repository: lihongjie0209/dbmeta
+          ref: ${{ env.DBMETA_REF }}
+          path: .ci/dbmeta
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: |
+            go.sum
+            .ci/dbmeta/test/go.sum
+      - name: Install build packages
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y build-essential libicu-dev unixodbc unixodbc-dev
+      - name: Prepare the native Dameng source
+        run: ./scripts/prepare-dameng.sh
+      - name: Regenerate files
+        id: generate
+        run: |
+          set -euo pipefail
+          go mod tidy
+          go run gen.go
+          if git diff --quiet; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+          else
+            git diff --binary > "$RUNNER_TEMP/native-generated.patch"
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: steps.generate.outputs.changed == 'true'
+        with:
+          name: native-generated-patch
+          path: ${{ runner.temp }}/native-generated.patch
+          if-no-files-found: error
+      - name: Require committed generated files
+        if: steps.generate.outputs.changed == 'true'
+        run: |
+          git diff --stat
+          echo 'Generated files differ. Apply the native-generated-patch artifact and rerun CI.' >&2
+          exit 1
+      - name: Build and test every default driver
+        run: |
+          set -euo pipefail
+          mkdir -p .ci/bin
+          linkflags='-extldflags=-Wl,--no-keep-memory'
+          go build -p 2 -ldflags "$linkflags" ./...
+          go build -p 2 -ldflags "$linkflags" -o .ci/bin/usql .
+          go test -p 2 -ldflags "$linkflags" -timeout 20m ./...
+          go vet -p 2 ./...
+      - name: Build and test Dameng alone
+        run: |
+          set -euo pipefail
+          linkflags='-extldflags=-Wl,--no-keep-memory'
+          go build -p 2 -tags 'no_drivers dm' -ldflags "$linkflags" -o "$RUNNER_TEMP/usql-dm" .
+          go test -p 2 -tags 'no_drivers dm' -ldflags "$linkflags" -timeout 20m ./...
+          go test -p 2 -race -shuffle=on -count=1 -ldflags "$linkflags" ./drivers/dm
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.13.1
+          args: --timeout=15m
+      - name: Check called dependency vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - name: Build native integration tools
+        run: |
+          set -euo pipefail
+          linkflags='-extldflags=-Wl,--no-keep-memory'
+          bin="$GITHUB_WORKSPACE/.ci/bin"
+          go test -p 2 -c -ldflags "$linkflags" -o "$bin/drivers.test" ./drivers
+          go test -p 2 -c -ldflags "$linkflags" -o "$bin/dm.test" ./drivers/dm
+          .ci/dbmeta/test/scripts/prepare-dameng.sh
+          cd .ci/dbmeta/test
+          go mod tidy
+          go build -p 2 -ldflags "$linkflags" -o "$bin/dbrun" ./cmd/dbrun
+          go test -p 2 -c -ldflags "$linkflags" -o "$bin/dbmeta.test" .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-test-tools
+          path: |
+            .ci/bin/usql
+            .ci/bin/dbrun
+            .ci/bin/drivers.test
+            .ci/bin/dm.test
+            .ci/bin/dbmeta.test
+          if-no-files-found: error
+
+  integration:
+    name: Test native Dameng and Kingbase connections
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+      - uses: actions/checkout@v7
+        with:
+          repository: lihongjie0209/dbmeta
+          ref: ${{ env.DBMETA_REF }}
+          path: .ci/dbmeta
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-test-tools
+          path: .ci/bin
+      - name: Load the database images
+        env:
+          DM_IMAGE_URL: https://download.dameng.com/eco/dm8/dm8_20250506_x86_rh6_rq_single.tar
+          DM_IMAGE_SHA256: c7476682338b0e00d3a6fd556934f1b570750b9a66a8420aac9277009c7826ed
+          KINGBASE_IMAGE: lihongjie0209/kingbase:v8@sha256:9f713f8ec943be81bd4dbb321e2158b0ba24e67cd95f2c2864225c37c2ce8d9e
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "$DM_IMAGE_URL" --output "$RUNNER_TEMP/dm8.tar"
+          printf '%s  %s\n' "$DM_IMAGE_SHA256" "$RUNNER_TEMP/dm8.tar" | sha256sum --check -
+          docker load --input "$RUNNER_TEMP/dm8.tar"
+          rm "$RUNNER_TEMP/dm8.tar"
+          docker pull "$KINGBASE_IMAGE"
+      - name: Run native integration tests through dbrun
+        run: ./scripts/ci-native-tests.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-integration-results
+          path: .ci/native-results/
+          if-no-files-found: ignore

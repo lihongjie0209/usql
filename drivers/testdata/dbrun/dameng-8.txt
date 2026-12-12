@@ -1,0 +1,62 @@
+# What usql prints for the describe commands on dameng-8, with dbrun's
+# fixture examples. TestDescribe in drivers/dbrun_test.go writes this file.
+# Do not edit it. Run the test with -update, and read the diff.
+
+-- \dt authors
+          List of tables
+ Schema |  Name   | Type  | Owner  
+--------+---------+-------+--------
+ SYSDBA | AUTHORS | table | SYSDBA
+(1 row)
+
+
+-- \dt books
+         List of tables
+ Schema | Name  | Type  | Owner  
+--------+-------+-------+--------
+ SYSDBA | BOOKS | table | SYSDBA
+(1 row)
+
+
+-- \d authors
+            Table "SYSDBA.AUTHORS"
+  Column   |     Type     | Nullable | Default 
+-----------+--------------+----------+---------
+ AUTHOR_ID | INTEGER      | not null | 
+ NAME      | VARCHAR(100) | not null | 
+Indexes:
+    "INDEXXXXXXXXX" PRIMARY KEY, normal (AUTHOR_ID)
+Referenced by:
+    TABLE "BOOKS" CONSTRAINT "CONSXXXXXXXXX" FOREIGN KEY (AUTHOR_ID) REFERENCES AUTHORS(AUTHOR_ID)
+
+
+-- \d books
+             Table "SYSDBA.BOOKS"
+  Column   |     Type     | Nullable | Default 
+-----------+--------------+----------+---------
+ BOOK_ID   | INTEGER      | not null | 
+ AUTHOR_ID | INTEGER      |          | 
+ TITLE     | VARCHAR(200) | not null | 
+Indexes:
+    "INDEXXXXXXXXX" PRIMARY KEY, normal (BOOK_ID)
+    "INDEXXXXXXXXX" virtual (AUTHOR_ID)
+Foreign-key constraints:
+    "CONSXXXXXXXXX" FOREIGN KEY (AUTHOR_ID) REFERENCES AUTHORS(AUTHOR_ID)
+
+
+-- \di *authors*
+Did not find any indexes named "*authors*".
+
+-- \di *books*
+Did not find any indexes named "*books*".
+
+-- SELECT book_id, author_id, title FROM books ORDER BY book_id;
+ book_id | author_id |   title    
+---------+-----------+------------
+       1 |         1 | Foundation
+       2 |         1 | I, Robot
+       3 |         2 | Carrie
+       4 |         2 | Cujo
+(4 rows)
+
+

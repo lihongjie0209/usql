@@ -11,6 +11,7 @@ env:
 
 jobs:
   announce-discord:
+    if: github.repository == 'xo/usql'
     name: Announce Discord
     runs-on: ubuntu-latest
     steps:

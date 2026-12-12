@@ -421,7 +421,7 @@ There are 7 tests that connect to the database of `USQL_TEST_URL`:
   server has no fixture.
 
 dbrun has the fixture `examples` for PostgreSQL, MySQL, MariaDB, SQL Server,
-Oracle, SQLite and DuckDB. On another database, `TestDescribe` and `TestCopy`
+Oracle, KingbaseES, Dameng, SQLite and DuckDB. On another database, `TestDescribe` and `TestCopy`
 skip. On a database that has a recording, they fail when the fixture is not
 there. On MySQL and MariaDB, dbrun puts the fixture in the database `examples`,
 and the tests connect to it when the URL names no database.

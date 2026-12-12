@@ -15,6 +15,7 @@ jobs:
   # supports. These catch the platform problems, which is where usql breaks
   # most often: the driver set differs per platform and cgo has to link.
   test:
+    if: github.repository == 'xo/usql'
     name: Test on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -114,6 +115,7 @@ jobs:
   # a dependency that does not compile there before a tag does. dbmeta's dump
   # package was one, from dbmeta v0.39.0 to v0.46.5.
   build_arm:
+    if: github.repository == 'xo/usql'
     name: Build for 32 bit arm
     runs-on: ubuntu-latest
     steps:
@@ -141,6 +143,7 @@ jobs:
   # nothing else covers them. Windows has no pseudo-terminal device file, so
   # it is absent here rather than skipped.
   terminal:
+    if: github.repository == 'xo/usql'
     name: Terminal sessions on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -168,6 +171,7 @@ jobs:
   # Linking every driver takes most of the time of a job, so the binaries are
   # built here and each job of the matrix downloads them.
   databases:
+    if: github.repository == 'xo/usql'
     name: Build dbrun and the database tests
     runs-on: ubuntu-latest
     steps:
@@ -216,6 +220,7 @@ jobs:
   # TestDescribe and TestCopy on each that holds the fixture, and TestDump on
   # each that usql can dump.
   database:
+    if: github.repository == 'xo/usql'
     name: ${{ matrix.server }}
     needs: databases
     runs-on: ubuntu-latest
@@ -291,3 +296,8 @@ jobs:
       - name: Show the log of ${{ matrix.server }}
         if: failure()
         run: dbrun logs "$USQL_TEST_NAME" || true
+
+  native:
+    name: Validate the native database fork
+    if: github.repository != 'xo/usql'
+    uses: ./.github/workflows/native-ci.yml

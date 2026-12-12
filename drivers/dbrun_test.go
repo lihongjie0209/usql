@@ -222,10 +222,13 @@ var randomNameRE = regexp.MustCompile(`\b((?:PK|FK|UQ|DF|CK)__[A-Za-z0-9_]+?__)(
 // of the database, so it grows on each load of the fixture.
 var systemNameRE = regexp.MustCompile(`\b(SYS_C)([0-9]+)\b`)
 
+// damengNameRE matches the names that DM8 gives to keys and their indexes.
+var damengNameRE = regexp.MustCompile(`\b(CONS|INDEX)([0-9]+)\b`)
+
 // scrub replaces what changes between two runs against the same release. A
 // name keeps its length, so that the columns of a table stay aligned.
 func scrub(s string) string {
-	for _, re := range []*regexp.Regexp{randomNameRE, systemNameRE} {
+	for _, re := range []*regexp.Regexp{randomNameRE, systemNameRE, damengNameRE} {
 		s = re.ReplaceAllStringFunc(s, func(m string) string {
 			sub := re.FindStringSubmatch(m)
 			return sub[1] + strings.Repeat("X", len(sub[2]))

@@ -23,6 +23,7 @@ every other agent read the same rules. Edit this file, not that one.
 | Task | Document |
 | --- | --- |
 | Adding a database driver | [docs/DRIVER.md](docs/DRIVER.md) |
+| Building and testing the local Dameng integration | [docs/DAMENG.md](docs/DAMENG.md) |
 | Adding a connection scheme | `docs/SCHEME.md` in [dburl](https://github.com/xo/dburl) |
 | A driver that is broken or unmaintained | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Putting a feature behind a build tag | [CONTRIBUTING.md](CONTRIBUTING.md) |

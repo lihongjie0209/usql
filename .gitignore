@@ -1,6 +1,7 @@
 /usql
 /usql.exe
 /build/
+/.drivers/
 /coverage.out
 /*.sql
 /*.txt
