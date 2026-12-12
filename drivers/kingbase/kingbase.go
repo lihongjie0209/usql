@@ -36,9 +36,9 @@ func init() {
 					return nil, err
 				}
 				return sql.OpenDB(&noticeConnector{Connector: c, handler: func(e *gokb.Error) {
-					fmt.Fprintln(stderr(), e.Severity+": "+e.Message)
+					_, _ = fmt.Fprintln(stderr(), e.Severity+": "+e.Message)
 					if e.Hint != "" {
-						fmt.Fprintln(stderr(), "HINT: "+e.Hint)
+						_, _ = fmt.Fprintln(stderr(), "HINT: "+e.Hint)
 					}
 				}}), nil
 			}, nil

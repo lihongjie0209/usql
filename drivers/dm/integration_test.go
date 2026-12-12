@@ -37,7 +37,11 @@ func TestLiveLobs(t *testing.T) {
 	if err != nil {
 		t.Fatal("opening the Dameng test database")
 	}
-	defer db.Close()
+	defer func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("closing the test database: %v", err)
+		}
+	}()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	table := fmt.Sprintf("USQL_DM_LOB_%d", time.Now().UnixNano())
@@ -64,7 +68,11 @@ func TestLiveLobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
+	defer func() {
+		if err := rows.Close(); err != nil {
+			t.Errorf("closing the test rows: %v", err)
+		}
+	}()
 	cols, err := rows.ColumnTypes()
 	if err != nil {
 		t.Fatal(err)
@@ -118,7 +126,9 @@ func TestLiveLobs(t *testing.T) {
 		err = tblfmt.EncodeAll(&out, rows, map[string]string{
 			"format": format, "tuples_only": "on", "null": "<null>",
 		}, tblfmt.WithColumnTypesFunc(dest), tblfmt.WithBytesFormat(dbmeta.Dameng.FormatBinary))
-		rows.Close()
+		if err := rows.Close(); err != nil {
+			t.Fatal(err)
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
