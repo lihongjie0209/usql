@@ -10,11 +10,11 @@ trap 'rm -f "$image_file"' EXIT
 
 # The vendor CDN rejects hosted runners outside China. The draft keeps the
 # exact test image private while making the build independent of that CDN.
-release=$(gh api "repos/$test_repo/releases/tags/native-ci-inputs")
-test "$(jq -r .draft <<< "$release")" = true
-asset=$(jq -er '.assets[] | select(.name == "dameng-official-image.tar") | .id' <<< "$release")
+release=$(gh release view native-ci-inputs --repo "$test_repo" --json isDraft,assets)
+test "$(jq -r .isDraft <<< "$release")" = true
+asset=$(jq -er '.assets[] | select(.name == "dameng-official-image.tar") | .apiUrl' <<< "$release")
 gh api -H 'Accept: application/octet-stream' \
-  "repos/$test_repo/releases/assets/$asset" > "$image_file"
+  "$asset" > "$image_file"
 printf '%s  %s\n' "$image_sha" "$image_file" | sha256sum --check -
 docker load --input "$image_file"
 docker pull "$kingbase_image"

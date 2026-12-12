@@ -25,6 +25,8 @@ env:
 jobs:
   inputs:
     name: Verify private database test inputs
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - name: Check the pinned image record
@@ -33,7 +35,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh api "repos/$GH_REPO/releases/tags/native-ci-inputs" --jq 'select(.draft == true) | .assets[] | select(.name == "dameng-official-image.tar") | .digest' | grep -Fx 'sha256:c7476682338b0e00d3a6fd556934f1b570750b9a66a8420aac9277009c7826ed'
+          gh release view native-ci-inputs --repo "$GH_REPO" --json isDraft,assets --jq 'select(.isDraft == true) | .assets[] | select(.name == "dameng-official-image.tar") | .digest' | grep -Fx 'sha256:c7476682338b0e00d3a6fd556934f1b570750b9a66a8420aac9277009c7826ed'
 
   quality:
     name: Build, test and lint native drivers
@@ -133,6 +135,8 @@ jobs:
 
   integration:
     name: Test native Dameng and Kingbase connections
+    permissions:
+      contents: write
     needs: quality
     runs-on: ubuntu-latest
     timeout-minutes: 60

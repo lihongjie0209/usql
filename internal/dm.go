@@ -1,4 +1,4 @@
-//go:build (!no_drivers || dm) && !no_dm && (linux || windows)
+//go:build (!no_drivers || dm) && !no_dm && (linux || windows || darwin)
 
 package internal
 

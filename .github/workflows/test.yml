@@ -299,5 +299,7 @@ jobs:
 
   native:
     name: Validate the native database fork
+    permissions:
+      contents: write
     if: github.repository != 'xo/usql'
     uses: ./.github/workflows/native-ci.yml
