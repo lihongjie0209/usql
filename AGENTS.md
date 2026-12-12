@@ -36,6 +36,7 @@ every other agent read the same rules. Edit this file, not that one.
 | The plan, and the questions open for the maintainers | [docs/PLAN.md](docs/PLAN.md) |
 | Picking up the work in progress | [docs/PROGRESS.md](docs/PROGRESS.md) |
 | What changed for the next release, and what to check | [docs/RELEASE.md](docs/RELEASE.md) |
+| Publishing the native database release | [docs/NATIVE-RELEASE.md](docs/NATIVE-RELEASE.md) |
 | Reporting a vulnerability, and how usql checks its modules | [docs/SECURITY.md](docs/SECURITY.md) |
 | Why something is the way it is | [docs/decisions/README.md](docs/decisions/README.md) |
 | Installing the agent skills | [CONTRIBUTING.md](CONTRIBUTING.md) |

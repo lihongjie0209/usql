@@ -1,0 +1,547 @@
+name: Native database release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Stable release tag
+        type: string
+        required: true
+        default: v1.0.0
+      source_ref:
+        description: Source commit or ref, or this workflow commit when empty
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-release-${{ inputs.release_tag }}
+  cancel-in-progress: false
+
+env:
+  GO_VERSION: '1.27.4'
+  DBMETA_REF: v0.54.2-native.2
+  GOFLAGS: '-p=2'
+  GOGC: '50'
+
+jobs:
+  source:
+    name: Resolve the release source
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+      tag: ${{ steps.source.outputs.tag }}
+    steps:
+      - name: Resolve and protect the tag
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_REF: ${{ inputs.source_ref || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+
+          repo = os.environ['GH_REPO']
+          tag = os.environ['RELEASE_TAG']
+          source = os.environ['SOURCE_REF']
+          if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag):
+              raise SystemExit('Use a stable version tag such as v1.0.0.')
+
+          def api(path, missing=False):
+              result = subprocess.run(['gh', 'api', path], text=True, capture_output=True)
+              if result.returncode:
+                  if missing and 'HTTP 404' in result.stderr:
+                      return None
+                  raise SystemExit(result.stderr)
+              return json.loads(result.stdout)
+
+          commit = api(f'repos/{repo}/commits/{source}')['sha']
+          existing_tag = api(f'repos/{repo}/git/ref/tags/{tag}', missing=True)
+          if existing_tag and api(f'repos/{repo}/commits/{tag}')['sha'] != commit:
+              raise SystemExit('The release tag points at another commit.')
+          found = subprocess.run(['gh', 'release', 'view', tag, '--repo', repo, '--json', 'isDraft'], text=True, capture_output=True)
+          release = json.loads(found.stdout) if found.returncode == 0 else None
+          if found.returncode and 'not found' not in found.stderr.lower() and 'HTTP 404' not in found.stderr:
+              raise SystemExit(found.stderr)
+          if release and not release['isDraft']:
+              raise SystemExit('The release is public. Use a new version instead of replacing its files.')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write(f'commit={commit}\ntag={tag}\n')
+          PY
+
+  validation:
+    name: Validate the exact source
+    needs: source
+    permissions:
+      contents: write
+    uses: ./.github/workflows/native-ci.yml
+    with:
+      source_ref: ${{ needs.source.outputs.commit }}
+
+  linux:
+    name: Linux ${{ matrix.arch }}
+    needs: source
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+            packages: ''
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            packages: ''
+          - arch: arm
+            runner: ubuntu-latest
+            packages: qemu-user gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libstdc++6-armhf-cross libc6-dev-armhf-cross
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+      - name: Verify the vendored Dameng SDK
+        run: ./scripts/prepare-dameng.sh
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Install compilers
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y build-essential file ${{ matrix.packages }}
+      - name: Build and check the native drivers
+        env:
+          RELEASE_TAG: ${{ needs.source.outputs.tag }}
+          SOURCE_COMMIT: ${{ needs.source.outputs.commit }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          run_binary() {
+            if [ "$ARCH" = arm ]; then
+              qemu-arm -L /usr/arm-linux-gnueabihf "$@"
+            else
+              "$@"
+            fi
+          }
+          inspect_binary() {
+            local binary=$1
+            local target=$2
+            go version -m "$binary" > "$dir/BUILDINFO-$target.txt"
+            grep -F 'kingbase.com/gokb' "$dir/BUILDINFO-$target.txt"
+            grep -E '[[:space:]]dep[[:space:]]+dm[[:space:]]' "$dir/BUILDINFO-$target.txt"
+            grep -F "vcs.revision=$SOURCE_COMMIT" "$dir/BUILDINFO-$target.txt"
+            run_binary "$binary" -X -c '\drivers' > "$dir/DRIVERS-$target.txt"
+            grep -E '^  dm([[:space:]]|$)' "$dir/DRIVERS-$target.txt"
+            grep -E '^  kingbase([[:space:]]|$)' "$dir/DRIVERS-$target.txt"
+          }
+          ./build.sh -v "$RELEASE_TAG" -a "$ARCH"
+          dir="build/linux/$ARCH/${RELEASE_TAG#v}"
+          inspect_binary "$dir/usql" "linux-$ARCH"
+          if [ "$ARCH" != arm ]; then
+            ./build.sh -v "$RELEASE_TAG" -a "$ARCH" -s
+            inspect_binary "$dir/usql_static" "linux-$ARCH-static"
+          fi
+          test -f "$dir/LICENSE-DAMENG.txt"
+          test -f "$dir/DAMENG-SOURCE-ORIGIN.txt"
+          test -f "$dir/DAMENG-SOURCE-MANIFEST.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-package-linux-${{ matrix.arch }}
+          path: |
+            build/linux/**/*.tar.bz2
+            build/linux/**/BUILDINFO-*.txt
+            build/linux/**/DRIVERS-*.txt
+          if-no-files-found: error
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    needs: source
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: macos-15-intel
+          - arch: arm64
+            runner: macos-15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+      - name: Verify the vendored Dameng SDK
+        run: ./scripts/prepare-dameng.sh
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Prepare archive tools
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/native-bin"
+          mkdir -p "$tools"
+          if ! command -v gtar >/dev/null; then
+            ln -s /usr/bin/tar "$tools/gtar"
+          fi
+          if ! command -v sha256sum >/dev/null; then
+            printf '%s\n' '#!/bin/sh' 'exec /usr/bin/shasum -a 256 "$@"' > "$tools/sha256sum"
+            chmod +x "$tools/sha256sum"
+          fi
+          echo "$tools" >> "$GITHUB_PATH"
+      - name: Build and check the native drivers
+        env:
+          RELEASE_TAG: ${{ needs.source.outputs.tag }}
+          SOURCE_COMMIT: ${{ needs.source.outputs.commit }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          ./build.sh -v "$RELEASE_TAG" -a "$ARCH"
+          dir="build/darwin/$ARCH/${RELEASE_TAG#v}"
+          go version -m "$dir/usql" > "$dir/BUILDINFO-darwin-$ARCH.txt"
+          grep -F 'kingbase.com/gokb' "$dir/BUILDINFO-darwin-$ARCH.txt"
+          grep -E '[[:space:]]dep[[:space:]]+dm[[:space:]]' "$dir/BUILDINFO-darwin-$ARCH.txt"
+          grep -F "vcs.revision=$SOURCE_COMMIT" "$dir/BUILDINFO-darwin-$ARCH.txt"
+          "$dir/usql" -X -c '\drivers' > "$dir/DRIVERS-darwin-$ARCH.txt"
+          grep -E '^  dm([[:space:]]|$)' "$dir/DRIVERS-darwin-$ARCH.txt"
+          grep -E '^  kingbase([[:space:]]|$)' "$dir/DRIVERS-darwin-$ARCH.txt"
+          test -f "$dir/LICENSE-DAMENG.txt"
+          test -f "$dir/DAMENG-SOURCE-ORIGIN.txt"
+          test -f "$dir/DAMENG-SOURCE-MANIFEST.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-package-darwin-${{ matrix.arch }}
+          path: |
+            build/darwin/**/*.tar.bz2
+            build/darwin/**/BUILDINFO-*.txt
+            build/darwin/**/DRIVERS-*.txt
+          if-no-files-found: error
+
+  universal:
+    name: macOS Universal
+    needs: [source, macos]
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+      - name: Verify the vendored Dameng SDK
+        run: ./scripts/prepare-dameng.sh
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: native-package-darwin-*
+          path: dist
+      - name: Join and check both architectures
+        env:
+          RELEASE_TAG: ${{ needs.source.outputs.tag }}
+          SOURCE_COMMIT: ${{ needs.source.outputs.commit }}
+        run: |
+          set -euo pipefail
+          mkdir -p amd64 arm64 universal
+          tar -xjf "$(find dist/native-package-darwin-amd64 -name '*.tar.bz2')" -C amd64
+          tar -xjf "$(find dist/native-package-darwin-arm64 -name '*.tar.bz2')" -C arm64
+          lipo -create amd64/usql arm64/usql -output universal/usql
+          lipo universal/usql -verify_arch x86_64 arm64
+          universal/usql --version
+          go version -m universal/usql > BUILDINFO-darwin-universal.txt
+          grep -F 'kingbase.com/gokb' BUILDINFO-darwin-universal.txt
+          grep -E '[[:space:]]dep[[:space:]]+dm[[:space:]]' BUILDINFO-darwin-universal.txt
+          grep -F "vcs.revision=$SOURCE_COMMIT" BUILDINFO-darwin-universal.txt
+          universal/usql -X -c '\drivers' > DRIVERS-darwin-universal.txt
+          grep -E '^  dm([[:space:]]|$)' DRIVERS-darwin-universal.txt
+          grep -E '^  kingbase([[:space:]]|$)' DRIVERS-darwin-universal.txt
+          cp amd64/LICENSE amd64/usql.1 amd64/usql-commands.1 amd64/usqlrc.5 universal/
+          cp amd64/LICENSE-DAMENG.txt amd64/DAMENG-SOURCE-ORIGIN.txt amd64/DAMENG-SOURCE-MANIFEST.sha256 universal/
+          tar -cjf "usql-${RELEASE_TAG#v}-darwin-universal.tar.bz2" -C universal \
+            usql LICENSE usql.1 usql-commands.1 usqlrc.5 \
+            LICENSE-DAMENG.txt DAMENG-SOURCE-ORIGIN.txt DAMENG-SOURCE-MANIFEST.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-package-darwin-universal
+          path: |
+            usql-*-darwin-universal.tar.bz2
+            BUILDINFO-darwin-universal.txt
+            DRIVERS-darwin-universal.txt
+          if-no-files-found: error
+
+  windows:
+    name: Windows amd64
+    needs: source
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+      - name: Verify the vendored Dameng SDK
+        shell: bash
+        run: ./scripts/prepare-dameng.sh
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Install GCC 14.2 UCRT
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/brechtsanders/winlibs_mingw/releases/download/14.2.0posix-12.0.0-ucrt-r3/winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64ucrt-12.0.0-r3.zip'
+          $archive = Join-Path $env:RUNNER_TEMP 'winlibs.zip'
+          Invoke-WebRequest $url -OutFile $archive
+          Expand-Archive $archive -DestinationPath (Join-Path $env:RUNNER_TEMP 'winlibs')
+          (Join-Path $env:RUNNER_TEMP 'winlibs\mingw64\bin') | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+          choco install zip --yes --no-progress
+      - name: Build and check the native drivers
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.source.outputs.tag }}
+          SOURCE_COMMIT: ${{ needs.source.outputs.commit }}
+        run: |
+          set -euo pipefail
+          gcc --version
+          ./build.sh -v "$RELEASE_TAG"
+          dir="build/windows/amd64/${RELEASE_TAG#v}"
+          go version -m "$dir/usql.exe" > "$dir/BUILDINFO-windows-amd64.txt"
+          grep -F 'kingbase.com/gokb' "$dir/BUILDINFO-windows-amd64.txt"
+          grep -E '[[:space:]]dep[[:space:]]+dm[[:space:]]' "$dir/BUILDINFO-windows-amd64.txt"
+          grep -F "vcs.revision=$SOURCE_COMMIT" "$dir/BUILDINFO-windows-amd64.txt"
+          "$dir/usql.exe" -X -c '\drivers' > "$dir/DRIVERS-windows-amd64.txt"
+          grep -E '^  dm([[:space:]]|$)' "$dir/DRIVERS-windows-amd64.txt"
+          grep -E '^  kingbase([[:space:]]|$)' "$dir/DRIVERS-windows-amd64.txt"
+          test -f "$dir/LICENSE-DAMENG.txt"
+          test -f "$dir/DAMENG-SOURCE-ORIGIN.txt"
+          test -f "$dir/DAMENG-SOURCE-MANIFEST.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-package-windows-amd64
+          path: |
+            build/windows/**/*.zip
+            build/windows/**/BUILDINFO-*.txt
+            build/windows/**/DRIVERS-*.txt
+          if-no-files-found: error
+
+  release-smoke:
+    name: Test the Linux release archives
+    needs: [source, validation, linux]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+      - uses: actions/checkout@v7
+        with:
+          repository: lihongjie0209/dbmeta
+          ref: ${{ env.DBMETA_REF }}
+          path: .ci/dbmeta
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-test-tools
+          path: .ci/bin
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-package-linux-amd64
+          path: dist
+      - name: Extract the tested packages
+        env:
+          RELEASE_TAG: ${{ needs.source.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-bin/normal release-bin/static
+          tar -xjf "$(find dist -name "usql-${RELEASE_TAG#v}-linux-amd64.tar.bz2")" -C release-bin/normal
+          tar -xjf "$(find dist -name "usql_static-${RELEASE_TAG#v}-linux-amd64.tar.bz2")" -C release-bin/static
+          for package in normal static; do
+            cmp "release-bin/$package/LICENSE-DAMENG.txt" third_party/dm/LICENSE
+            cmp "release-bin/$package/DAMENG-SOURCE-ORIGIN.txt" third_party/dm/SOURCE-ORIGIN.txt
+            cmp "release-bin/$package/DAMENG-SOURCE-MANIFEST.sha256" third_party/dm/SOURCE-MANIFEST.sha256
+          done
+      - name: Load the database images
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/load-native-test-images.sh
+      - name: Test the normal release binary
+        env:
+          DBMETA_OWNER_NAME: usql-release-normal
+        run: |
+          USQL_BINARY="$GITHUB_WORKSPACE/release-bin/normal/usql" \
+            NATIVE_TEST_RESULTS_DIR="$GITHUB_WORKSPACE/.ci/release-smoke/normal" \
+            ./scripts/ci-native-tests.sh
+      - name: Test the static release binary
+        env:
+          DBMETA_OWNER_NAME: usql-release-static
+        run: |
+          USQL_BINARY="$GITHUB_WORKSPACE/release-bin/static/usql_static" \
+            NATIVE_TEST_RESULTS_DIR="$GITHUB_WORKSPACE/.ci/release-smoke/static" \
+            ./scripts/ci-native-tests.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-release-smoke-results
+          path: .ci/release-smoke/
+          if-no-files-found: ignore
+
+  publish:
+    name: Publish the stable release
+    needs: [source, validation, linux, macos, universal, windows, release-smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: native-package-*
+          path: dist
+      - name: Create the draft, check the files and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.source.outputs.tag }}
+          SOURCE_COMMIT: ${{ needs.source.outputs.commit }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import shutil
+          import subprocess
+
+          repo = os.environ['GH_REPO']
+          tag = os.environ['RELEASE_TAG']
+          commit = os.environ['SOURCE_COMMIT']
+          version = tag.removeprefix('v')
+
+          def command(*args):
+              return subprocess.check_output(args, text=True)
+
+          def optional_api(path):
+              result = subprocess.run(['gh', 'api', path], text=True, capture_output=True)
+              if result.returncode:
+                  if 'HTTP 404' in result.stderr:
+                      return None
+                  raise SystemExit(result.stderr)
+              return json.loads(result.stdout)
+
+          existing_tag = optional_api(f'repos/{repo}/git/ref/tags/{tag}')
+          if existing_tag and json.loads(command('gh', 'api', f'repos/{repo}/commits/{tag}'))['sha'] != commit:
+              raise SystemExit('The tag changed while the release was being built.')
+          found = subprocess.run(['gh', 'release', 'view', tag, '--repo', repo, '--json', 'isDraft'], text=True, capture_output=True)
+          release = json.loads(found.stdout) if found.returncode == 0 else None
+          if found.returncode and 'not found' not in found.stderr.lower() and 'HTTP 404' not in found.stderr:
+              raise SystemExit(found.stderr)
+          if release and not release['isDraft']:
+              raise SystemExit('A public release cannot be replaced by this workflow.')
+
+          archives = {
+              f'usql-{version}-linux-{arch}.tar.bz2' for arch in ('amd64', 'arm64', 'arm')
+          } | {
+              f'usql_static-{version}-linux-{arch}.tar.bz2' for arch in ('amd64', 'arm64')
+          } | {
+              f'usql-{version}-darwin-{arch}.tar.bz2' for arch in ('amd64', 'arm64', 'universal')
+          } | {f'usql-{version}-windows-amd64.zip'}
+          targets = ('linux-amd64', 'linux-amd64-static', 'linux-arm64', 'linux-arm64-static',
+                     'linux-arm', 'darwin-amd64', 'darwin-arm64', 'darwin-universal', 'windows-amd64')
+          required = archives | {f'BUILDINFO-{target}.txt' for target in targets} | {
+              f'DRIVERS-{target}.txt' for target in targets
+          }
+          files = {}
+          for path in pathlib.Path('dist').rglob('*'):
+              if not path.is_file() or path.name not in required:
+                  continue
+              if path.name in files and path.read_bytes() != files[path.name].read_bytes():
+                  raise SystemExit(f'Artifact names have different contents: {path.name}')
+              files[path.name] = path
+          if required != files.keys():
+              raise SystemExit(f'Release files are missing: {sorted(required - files.keys())}')
+          if len(archives) != 9:
+              raise SystemExit('The release package matrix changed.')
+
+          assets_dir = pathlib.Path('release-assets')
+          assets_dir.mkdir()
+          for name, path in files.items():
+              shutil.copyfile(path, assets_dir / name)
+          for source, name in (
+              ('LICENSE', 'LICENSE-DAMENG.txt'),
+              ('SOURCE-ORIGIN.txt', 'DAMENG-SOURCE-ORIGIN.txt'),
+              ('SOURCE-MANIFEST.sha256', 'DAMENG-SOURCE-MANIFEST.sha256'),
+          ):
+              shutil.copyfile(pathlib.Path('third_party/dm') / source, assets_dir / name)
+          run_url = f'https://github.com/{repo}/actions/runs/{os.environ["GITHUB_RUN_ID"]}'
+          (assets_dir / 'RELEASE-INFO.txt').write_text(
+              f'Version: {tag}\nSource-Commit: {commit}\nWorkflow: {run_url}\n'
+              f'Go: {os.environ["GO_VERSION"]}\n'
+          )
+          sums = ''.join(
+              hashlib.sha256(path.read_bytes()).hexdigest() + '  ' + path.name + '\n'
+              for path in sorted(assets_dir.iterdir())
+          )
+          (assets_dir / 'SHA256SUMS').write_text(sums)
+
+          notes = (
+              f'This release adds official native KingbaseES and Dameng drivers to usql {version}. '
+              f'Every package is built from commit {commit}.\n\n'
+              'Packages cover Linux amd64, arm64 and arm, macOS amd64, arm64 and Universal, '
+              'and Windows amd64. Linux amd64 and arm64 also have static packages. '
+              'Each archive includes the license, manual pages and Dameng SDK provenance.\n\n'
+              'CI completed these checks before publication:\n\n'
+              '- Default driver build, tests, vet, lint and dependency vulnerability checks.\n'
+              '- Dameng driver build and tests with no other driver.\n'
+              '- Native Kingbase V8 and Dameng database integration tests.\n'
+              '- Native integration tests using both Linux amd64 release archives.\n'
+              '- Driver registration checks on each platform and both macOS architectures.\n'
+              '- macOS Universal architecture and executable checks.\n\n'
+              'Live database checks run on Linux amd64. Other platform jobs execute the binaries '
+              'and check driver registration. The Darwin cipher file is the recorded compatibility '
+              'copy in the vendored SDK.\n\n'
+              'Kingbase V8 is tested in PostgreSQL SQL mode. V9 and Oracle SQL mode are untested. '
+              'The native integrations do not currently provide `\\gdesc`. '
+              'Kingbase raw `COPY FROM STDIN` is unavailable. '
+              'Dameng native DDL export refuses identity columns whose seed or increment cannot '
+              'be read by the native identity functions.\n\n'
+              f'[Build and test evidence]({run_url})\n'
+          )
+          notes_file = pathlib.Path('release-notes.md')
+          notes_file.write_text(notes)
+          if release is None:
+              subprocess.run(['gh', 'release', 'create', tag, '--repo', repo, '--draft',
+                              '--target', commit, '--title', f'usql {version}',
+                              '--notes-file', str(notes_file)], check=True)
+          else:
+              subprocess.run(['gh', 'release', 'edit', tag, '--repo', repo, '--draft=true',
+                              '--target', commit, '--title', f'usql {version}',
+                              '--notes-file', str(notes_file)], check=True)
+          for path in sorted(assets_dir.iterdir()):
+              subprocess.run(['gh', 'release', 'upload', tag, '--repo', repo, str(path), '--clobber'], check=True)
+          published = json.loads(command('gh', 'release', 'view', tag, '--repo', repo, '--json', 'assets,isDraft'))
+          if not published['isDraft']:
+              raise SystemExit('The release became public before verification finished.')
+          remote = {asset['name']: asset for asset in published['assets']}
+          if remote.keys() != {path.name for path in assets_dir.iterdir()}:
+              raise SystemExit('The draft contains unexpected assets. Remove them before publishing.')
+          if not archives <= remote.keys():
+              raise SystemExit('The draft does not contain every platform package.')
+          remote_archives = {name for name in remote if name.endswith(('.tar.bz2', '.zip'))}
+          if remote_archives != archives:
+              raise SystemExit('The draft contains an unexpected package. Remove it before publishing.')
+          for path in assets_dir.iterdir():
+              digest = 'sha256:' + hashlib.sha256(path.read_bytes()).hexdigest()
+              if remote[path.name].get('digest') != digest or remote[path.name]['state'] != 'uploaded':
+                  raise SystemExit(f'The uploaded digest does not match: {path.name}')
+          subprocess.run(['gh', 'release', 'edit', tag, '--repo', repo, '--draft=false',
+                          '--prerelease=false', '--latest', '--target', commit], check=True)
+          PY
