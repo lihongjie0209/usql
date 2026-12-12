@@ -87,12 +87,12 @@ func copyRows(ctx context.Context, db *sql.DB, rows *drivers.CopyRows, table dri
 	if err != nil {
 		return 0, fmt.Errorf("beginning the copy: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	stmt, err := tx.PrepareContext(ctx, gokb.CopyInSchema(table.Schema, table.Name, table.Columns...))
 	if err != nil {
 		return 0, fmt.Errorf("preparing the copy: %w", err)
 	}
-	defer stmt.Close()
+	defer func() { _ = stmt.Close() }()
 	var n int64
 	for rows.Next() {
 		values, err := rows.Values()
