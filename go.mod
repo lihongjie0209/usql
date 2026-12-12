@@ -1,6 +1,6 @@
 module github.com/xo/usql
 
-go 1.27.4
+go 1.27.5
 
 require (
 	dm v0.0.0

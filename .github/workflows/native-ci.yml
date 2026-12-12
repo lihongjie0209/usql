@@ -19,7 +19,7 @@ permissions:
 
 
 env:
-  GO_VERSION: '1.27.4'
+  GO_VERSION: '1.27.5'
   DBMETA_REF: v0.54.2-native.3
 
 jobs:
