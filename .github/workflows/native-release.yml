@@ -23,7 +23,7 @@ concurrency:
 
 env:
   GO_VERSION: '1.27.4'
-  DBMETA_REF: v0.54.2-native.2
+  DBMETA_REF: v0.54.2-native.3
   GOFLAGS: '-p=2'
   GOGC: '50'
 
@@ -299,7 +299,7 @@ jobs:
           Invoke-WebRequest $url -OutFile $archive
           Expand-Archive $archive -DestinationPath (Join-Path $env:RUNNER_TEMP 'winlibs')
           (Join-Path $env:RUNNER_TEMP 'winlibs\mingw64\bin') | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
-          choco install zip --yes --no-progress
+          choco install zip unzip --yes --no-progress
       - name: Build and check the native drivers
         shell: bash
         env:

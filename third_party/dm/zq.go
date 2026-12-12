@@ -936,7 +936,7 @@ func (dm_build_583 *Dm_build_575) dm_build_476() error {
 		} else {
 			var dataBytes = param.bytes[:len(param.bytes)]
 			if len(dataBytes) > int(Dm_build_395) {
-				if dm_build_583.dm_build_491.dm_build_5.MsgVersion >= Dm_build_348 && len(dataBytes) < 0xffffffff &&
+				if dm_build_583.dm_build_491.dm_build_5.MsgVersion >= Dm_build_348 && uint64(len(dataBytes)) < 0xffffffff &&
 					isComplexType(param.tp, param.scale) {
 					dm_build_583.dm_build_491.dm_build_4.Dm_build_1420(uint16(Dm_build_399))
 					dm_build_583.dm_build_491.dm_build_4.Dm_build_1444(dataBytes)
@@ -1213,7 +1213,7 @@ func (dm_build_628 *dm_build_598) dm_build_627(dm_build_629 []interface{}) error
 			case []byte:
 				if dataBytes, ok := dm_build_629[i].([]byte); ok {
 					if len(dataBytes) > int(Dm_build_395) {
-						if dm_build_628.dm_build_491.dm_build_5.MsgVersion >= Dm_build_348 && len(dataBytes) < 0xffffffff &&
+						if dm_build_628.dm_build_491.dm_build_5.MsgVersion >= Dm_build_348 && uint64(len(dataBytes)) < 0xffffffff &&
 							isComplexType(int(dm_build_628.dm_build_600[i].colType), int(dm_build_628.dm_build_600[i].scale)) {
 							dm_build_628.dm_build_491.dm_build_4.Dm_build_1420(uint16(Dm_build_399))
 							dm_build_628.dm_build_491.dm_build_4.Dm_build_1444(dataBytes)

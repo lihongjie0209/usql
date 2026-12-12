@@ -13,7 +13,9 @@ each source file. Git preserves those bytes on every platform.
 
 The vendor supplies Linux and Windows cipher loaders. The Darwin build uses
 an unchanged copy of the platform-neutral Go plugin loader under a Darwin
-filename. This adds no database client library. The native driver is selected
+filename. Two byte-length comparisons use an unsigned type to compile on
+32-bit ARM. These changes add no database client library.
+The native driver is selected
 on Linux, Windows and Darwin.
 
 The `dm v0.0.0` requirement selects the local `third_party/dm` module through

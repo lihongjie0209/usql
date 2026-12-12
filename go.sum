@@ -203,8 +203,8 @@ github.com/kylelemons/godebug v1.1.0 h1:RPNrshWIDI6G2gRW9EHilWtl7Z6Sb1BR0xunSBf0
 github.com/kylelemons/godebug v1.1.0/go.mod h1:9/0rRGxNHcop5bhtWyNeEfOS8JIWk580+fNqagV/RAw=
 github.com/lib/pq v1.12.3 h1:tTWxr2YLKwIvK90ZXEw8GP7UFHtcbTtty8zsI+YjrfQ=
 github.com/lib/pq v1.12.3/go.mod h1:/p+8NSbOcwzAEI7wiMXFlgydTwcgTr3OSKMsD2BitpA=
-github.com/lihongjie0209/dbmeta v0.54.2-native.2 h1:lp/XcjbFvnILb5OZmIKZfuaRnTXrutzm3c/fArveQfU=
-github.com/lihongjie0209/dbmeta v0.54.2-native.2/go.mod h1:MDuDrRxVooo2zNsM8kOFfDrJ7Y0N4998MlaKDEvegk4=
+github.com/lihongjie0209/dbmeta v0.54.2-native.3 h1:DmICqrA8zubXNp/U8sK6xR9zTvRBvEOjMxZ2yArdTrM=
+github.com/lihongjie0209/dbmeta v0.54.2-native.3/go.mod h1:MDuDrRxVooo2zNsM8kOFfDrJ7Y0N4998MlaKDEvegk4=
 github.com/lihongjie0209/dburl v0.60.1-native.1 h1:v4iwpvo7iximILpHiIK8RlfpgslUHzhzF9W55EVSIQg=
 github.com/lihongjie0209/dburl v0.60.1-native.1/go.mod h1:uazlaAQxj4gkshhfuuYyvwCBouOmNnG2aDxTCFZpmL4=
 github.com/lihongjie0209/kbsync/third_party/kingbase.com/gokb v0.0.0-20260915025244-97b55683bc24 h1:OsR/ppASWteiUU9zHVXN18u7K6JFclJJD+aNmGF3UtE=

@@ -5,7 +5,7 @@ set -euo pipefail
 # Check the vendored official source without downloading or changing files.
 root=$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 source_dir="$root/third_party/dm"
-manifest_sha=d04003c802f4b9bca1474618beb127ee54034a91d8ed984825631ddc4d75af07
+manifest_sha=d8915f0c67d37d0263cfad26f6671a396a92d2963c51d9ba5b7988c7b1afb886
 
 fail() {
   printf 'error: %s\n' "$*" >&2
