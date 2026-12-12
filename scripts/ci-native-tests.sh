@@ -19,6 +19,8 @@ done
 test -d "$meta_dir"
 mkdir -p "$results"
 
+# Use the engine that loads the pinned test images.
+export DBMETA_RUNNER=docker
 export DBMETA_OWNER_NAME=${DBMETA_OWNER_NAME:-"usql-native-${GITHUB_RUN_ID:-$$}-${GITHUB_RUN_ATTEMPT:-1}"}
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/usql-native-ci.XXXXXX")
 mkdir -p "$work/bin"
