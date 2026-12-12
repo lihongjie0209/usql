@@ -26,6 +26,7 @@ env:
 
 jobs:
   check:
+    if: github.repository == 'xo/usql'
     name: Check
     runs-on: ubuntu-latest
     outputs:
@@ -63,7 +64,7 @@ jobs:
   bump:
     name: Bump (${{ matrix.package }})
     needs: check
-    if: needs.check.outputs.packages != '[]'
+    if: github.repository == 'xo/usql' && (needs.check.outputs.packages != '[]')
     runs-on: ubuntu-latest
     # the packages are bumped from an arch container so that updpkgsums and
     # makepkg can write the checksums and the .SRCINFO, rather than the

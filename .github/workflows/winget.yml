@@ -43,7 +43,7 @@ env:
 jobs:
   bump:
     name: Bump
-    if: vars.WINGET_ENABLED == 'true'
+    if: github.repository == 'xo/usql' && (vars.WINGET_ENABLED == 'true')
     runs-on: ubuntu-latest
     steps:
       # the latest release is the newest one that is published, and not a

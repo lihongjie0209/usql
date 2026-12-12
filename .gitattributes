@@ -1,1 +1,4 @@
 * text=auto eol=lf
+
+# Preserve the pinned vendor source bytes.
+/third_party/dm/** -text linguist-vendored=true

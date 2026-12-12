@@ -29,6 +29,7 @@ env:
 
 jobs:
   bump:
+    if: github.repository == 'xo/usql'
     name: Bump
     runs-on: ubuntu-latest
     steps:

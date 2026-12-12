@@ -183,6 +183,6 @@ replace kingbase.com/gokb => github.com/lihongjie0209/kbsync/third_party/kingbas
 
 replace github.com/xo/dburl => github.com/lihongjie0209/dburl v0.60.1-native.1
 
-replace github.com/xo/dbmeta => github.com/lihongjie0209/dbmeta v0.54.2-native.1
+replace github.com/xo/dbmeta => github.com/lihongjie0209/dbmeta v0.54.2-native.2
 
-replace dm => ./.drivers/dm
+replace dm => ./third_party/dm

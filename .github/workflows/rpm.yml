@@ -62,7 +62,7 @@ env:
 jobs:
   check:
     name: Check
-    if: vars.RPM_ENABLED == 'true'
+    if: github.repository == 'xo/usql' && (vars.RPM_ENABLED == 'true')
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.check.outputs.version }}
@@ -114,7 +114,7 @@ jobs:
   publish:
     name: Publish
     needs: check
-    if: needs.check.outputs.stale == 'true'
+    if: github.repository == 'xo/usql' && (needs.check.outputs.stale == 'true')
     runs-on: ubuntu-latest
     env:
       VER: ${{ needs.check.outputs.version }}

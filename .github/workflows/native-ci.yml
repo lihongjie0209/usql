@@ -20,9 +20,21 @@ permissions:
 
 env:
   GO_VERSION: '1.27.4'
-  DBMETA_REF: v0.54.2-native.1
+  DBMETA_REF: v0.54.2-native.2
 
 jobs:
+  inputs:
+    name: Verify private database test inputs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the pinned image record
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/releases/tags/native-ci-inputs" --jq 'select(.draft == true) | .assets[] | select(.name == "dameng-official-image.tar") | .digest' | grep -Fx 'sha256:c7476682338b0e00d3a6fd556934f1b570750b9a66a8420aac9277009c7826ed'
+
   quality:
     name: Build, test and lint native drivers
     runs-on: ubuntu-latest
@@ -139,16 +151,8 @@ jobs:
           path: .ci/bin
       - name: Load the database images
         env:
-          DM_IMAGE_URL: https://download.dameng.com/eco/dm8/dm8_20250506_x86_rh6_rq_single.tar
-          DM_IMAGE_SHA256: c7476682338b0e00d3a6fd556934f1b570750b9a66a8420aac9277009c7826ed
-          KINGBASE_IMAGE: lihongjie0209/kingbase:v8@sha256:9f713f8ec943be81bd4dbb321e2158b0ba24e67cd95f2c2864225c37c2ce8d9e
-        run: |
-          set -euo pipefail
-          curl --fail --location --retry 3 "$DM_IMAGE_URL" --output "$RUNNER_TEMP/dm8.tar"
-          printf '%s  %s\n' "$DM_IMAGE_SHA256" "$RUNNER_TEMP/dm8.tar" | sha256sum --check -
-          docker load --input "$RUNNER_TEMP/dm8.tar"
-          rm "$RUNNER_TEMP/dm8.tar"
-          docker pull "$KINGBASE_IMAGE"
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/load-native-test-images.sh
       - name: Run native integration tests through dbrun
         run: ./scripts/ci-native-tests.sh
       - uses: actions/upload-artifact@v7

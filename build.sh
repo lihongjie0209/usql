@@ -229,12 +229,19 @@ fi
 # pack writes the archive from the binary, the license and the man pages in
 # $DIR, then reports its contents and the checksums of the files in $DIR.
 pack() {
-  cp $SRC/LICENSE $DIR
+  cp "$SRC/LICENSE" "$DIR"
+  archive_files=("$(basename "$BIN")" LICENSE "${MANS[@]}")
+  if [ -f "$SRC/third_party/dm/LICENSE" ]; then
+    cp "$SRC/third_party/dm/LICENSE" "$DIR/LICENSE-DAMENG.txt"
+    cp "$SRC/third_party/dm/SOURCE-ORIGIN.txt" "$DIR/DAMENG-SOURCE-ORIGIN.txt"
+    cp "$SRC/third_party/dm/SOURCE-MANIFEST.sha256" "$DIR/DAMENG-SOURCE-MANIFEST.sha256"
+    archive_files+=(LICENSE-DAMENG.txt DAMENG-SOURCE-ORIGIN.txt DAMENG-SOURCE-MANIFEST.sha256)
+  fi
   # zip adds to an archive that exists, so remove it first.
-  rm -f $OUT
+  rm -f "$OUT"
   case $EXT in
-    tar.bz2) $TAR -C $DIR -cjf $OUT $(basename $BIN) LICENSE ${MANS[@]} ;;
-    zip) zip $OUT -j $BIN LICENSE ${MANS[@]/#/$DIR/} ;;
+    tar.bz2) "$TAR" -C "$DIR" -cjf "$OUT" "${archive_files[@]}" ;;
+    zip) zip "$OUT" -j "${archive_files[@]/#/$DIR/}" ;;
   esac
 
   echo "PACKED:      $OUT ($(du -sh $OUT|awk '{print $1}'))"
